@@ -27,5 +27,5 @@ interface TransactionDao {
         status: TransactionStatus,
         updatedAt: Long = System.currentTimeMillis(),
         reason: String? = null
-    )
+    ): Int
 }

@@ -2,8 +2,18 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+
+    <!-- Permissões essenciais para rede, monitoramento de conexão e biometria -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+
+
+    <!-- allowBackup="false" impede que o banco criptografado seja copiado via ADB ou nuvem -->
+    <!-- usesCleartextTraffic="true" permite conectar no backend local (10.0.2.2) em desenvolvimento -->
     <application
-        android:allowBackup="true"
+        android:name=".BankApplication"
+        android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
@@ -14,7 +24,6 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:label="@string/app_name"
             android:theme="@style/Theme.ResilientBank"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
