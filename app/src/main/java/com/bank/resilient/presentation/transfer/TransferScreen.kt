@@ -31,18 +31,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.fragment.app.FragmentActivity
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bank.resilient.domain.model.TransactionStatus
-import com.bank.resilient.presentation.security.BiometricAuthHelper
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -53,9 +49,6 @@ fun TransferScreen(
     val txList by vm.transactions.collectAsStateWithLifecycle()
     // Verifica se existe alguma transação pendente de confirmação para exibir o banner amarelo
     val hasPending = txList.any { it.status == TransactionStatus.PENDING_CONFIRMATION }
-
-    val context = LocalContext.current
-    val bioHelper = remember(context) { BiometricAuthHelper(context as FragmentActivity) }
 
     Scaffold(
         topBar = {
@@ -133,20 +126,15 @@ fun TransferScreen(
                 Text(it, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             }
 
-            // Exige autenticação biométrica/PIN antes de gravar no Room e disparar a requisição
+            // Executa a transferência diretamente sem exigir biometria
             Button(
-                onClick = {
-                    bioHelper.authenticate(
-                        onSuccess = { vm.executeTransfer() },
-                        onError = { vm.statusMessage = it }
-                    )
-                },
+                onClick = { vm.executeTransfer() },
                 enabled = !vm.isSubmitting,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp)
             ) {
-                Text(if (vm.isSubmitting) "Processando..." else "Validar Biometria e Transferir")
+                Text(if (vm.isSubmitting) "Processando..." else "Transferir")
             }
 
             HorizontalDivider()
