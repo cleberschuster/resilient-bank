@@ -78,9 +78,8 @@ object SecurityAndNetworkModule {
     @Provides
     @Singleton
     fun provideApiService(client: OkHttpClient): BankApiService {
-        // IMPORTANTE: No Emulador Android, o IP 10.0.2.2 aponta para o localhost (127.0.0.1) do seu PC!
-        //val baseUrl = if (BuildConfig.DEBUG) "10.0.2" else "bancoresiliente.com.br" da erro assim
-        val baseUrl = if (BuildConfig.DEBUG) "http://10.0.2.2:8080/" else "https://bancoresiliente.com.br/"
+        // IMPORTANTE: IP da máquina local (192.168.0.12) ou 10.0.2.2 no Emulador
+        val baseUrl = if (BuildConfig.DEBUG) "http://192.168.0.12:8080/" else "https://bancoresiliente.com.br/"
         return Retrofit.Builder()
             .baseUrl(baseUrl)
             .client(client)
