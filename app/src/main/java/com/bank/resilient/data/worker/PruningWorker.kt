@@ -9,7 +9,14 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import java.util.concurrent.TimeUnit
 
-// Worker de segundo plano encarregado de expurgar registros antigos do banco local Room
+/**
+ * PruningWorker: Tarefa em segundo plano gerenciada pelo WorkManager.
+ * Executa periodicamente (a cada 7 dias) para realizar a "faxina" inteligente no banco local Room,
+ * garantindo que o dispositivo móvel não acumule dados obsoletos ou exceda limites de espaço.
+ * Aplica duas regras de retenção:
+ * 1. Expurgo por tempo (remove transações concluídas/falhas com mais de 30 dias).
+ * 2. Trava de teto máximo (mantém no máximo os 100 registros mais recentes).
+ */
 @HiltWorker
 class PruningWorker @AssistedInject constructor(
     @Assisted appContext: Context,
@@ -19,16 +26,19 @@ class PruningWorker @AssistedInject constructor(
 
     override suspend fun doWork(): Result {
         return try {
-            // 1. Expurgar registros concluídos/falhas com mais de 30 dias de idade
+            // 1. Calcula o timestamp limite de 30 dias atrás
             val thirtyDaysInMillis = TimeUnit.DAYS.toMillis(30)
             val cutoffTimestamp = System.currentTimeMillis() - thirtyDaysInMillis
+            
+            // Remove transações concluídas ou falhas antigas
             dao.pruneOldTransactions(cutoffTimestamp)
 
-            // 2. Trava de segurança: garante que o Room local mantenha no máximo os 100 registros mais recentes
+            // 2. Trava de segurança secundária: Garante um teto rígido de no máximo 100 registros no Room local
             dao.pruneExcessTransactions(maxKeepCount = 100)
 
             Result.success()
         } catch (_: Exception) {
+            // Em caso de exceção imprevista, solicita re-tentativa posterior pelo WorkManager
             Result.retry()
         }
     }

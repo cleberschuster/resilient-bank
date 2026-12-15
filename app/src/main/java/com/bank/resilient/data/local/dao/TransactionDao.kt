@@ -7,29 +7,50 @@ import com.bank.resilient.domain.model.TransactionStatus
 import kotlinx.coroutines.flow.Flow
 import java.util.UUID
 
+/**
+ * TransactionDao: Interface de acesso aos dados locais (Room + SQLCipher).
+ * Opera como a "Fonte Única da Verdade" (Single Source of Truth) do aplicativo,
+ * garantindo persistência criptografada, suporte a paginação (Paging 3) e expurgo de dados.
+ */
 @Dao
 interface TransactionDao {
-    // Insere ou atualiza a transação no disco antes mesmo de tentar chamar a rede
+
+    /**
+     * Insere ou atualiza uma transação única no disco local (com OnConflictStrategy.REPLACE).
+     * Usado no momento em que o usuário inicia uma transferência.
+     */
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(transaction: TransactionEntity)
 
-    // Insere ou atualiza uma lista de transações retornadas pelo RemoteMediator
+    /**
+     * Insere ou atualiza uma lista em lote de transações (usado pelo TransactionRemoteMediator
+     * ao carregar páginas vindas do backend).
+     */
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(transactions: List<TransactionEntity>)
 
-    // Retorna os 50 registros mais recentes em tempo real para evitar sobrecarga de memória na UI
+    /**
+     * Retorna os 50 registros mais recentes em tempo real via Flow (reativo).
+     */
     @Query("SELECT * FROM transactions ORDER BY createdAt DESC LIMIT 50")
     fun observeAll(): Flow<List<TransactionEntity>>
 
-    // Retorna a fonte de dados paginada para o Jetpack Paging 3
+    /**
+     * Retorna a fonte de dados paginada PagingSource para o Jetpack Paging 3.
+     */
     @Query("SELECT * FROM transactions ORDER BY createdAt DESC")
     fun observePaged(): PagingSource<Int, TransactionEntity>
 
-    // Busca todas as transações que ficaram presas por falta de rede para o WorkManager reconciliar
+    /**
+     * Busca todas as transações que ficaram em estados pendentes/incertos
+     * para que o ReconciliationWorker realize a reconciliação automática.
+     */
     @Query("SELECT * FROM transactions WHERE status IN (:statuses)")
     suspend fun getTransactionsByStatuses(statuses: List<TransactionStatus>): List<TransactionEntity>
 
-    // Atualiza o estado da transação e o horário da modificação
+    /**
+     * Atualiza o status, o timestamp de modificação e o motivo de falha de uma transação específica via UUID (idempotencyKey).
+     */
     @Query("UPDATE transactions SET status = :status, updatedAt = :updatedAt, failureReason = :reason WHERE idempotencyKey = :key")
     suspend fun updateStatus(
         key: UUID,
@@ -38,11 +59,17 @@ interface TransactionDao {
         reason: String? = null
     ): Int
 
-    // Deleta do disco local transações concluídas ou falhas mais antigas que o tempo limite (ex: 30 dias)
+    /**
+     * Expurgo por tempo: Remove do disco local transações concluídas ou falhas mais antigas que 30 dias.
+     * Transações pendentes nunca são afetadas por esta regra.
+     */
     @Query("DELETE FROM transactions WHERE status IN ('COMPLETED', 'FAILED') AND createdAt < :cutoffTimestamp")
     suspend fun pruneOldTransactions(cutoffTimestamp: Long): Int
 
-    // Trava de segurança: limita a quantidade total de transações concluídas armazenadas localmente no Room (ex: max 100)
+    /**
+     * Expurgo por volume (Trava de Teto): Garante que o Room local mantenha no máximo
+     * os N registros mais recentes (ex: padrão 100 itens), removendo os excedentes antigos.
+     */
     @Query("DELETE FROM transactions WHERE status IN ('COMPLETED', 'FAILED') AND idempotencyKey NOT IN (SELECT idempotencyKey FROM transactions ORDER BY createdAt DESC LIMIT :maxKeepCount)")
     suspend fun pruneExcessTransactions(maxKeepCount: Int = 100): Int
 }
