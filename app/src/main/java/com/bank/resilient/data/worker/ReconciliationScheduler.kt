@@ -34,4 +34,21 @@ class ReconciliationScheduler @Inject constructor(
             request
         )
     }
+
+    // Agenda a limpeza automática periódica do Room a cada 7 dias
+    fun schedulePeriodicPruning() {
+        val request = PeriodicWorkRequestBuilder<PruningWorker>(7, TimeUnit.DAYS)
+            .setConstraints(
+                Constraints.Builder()
+                    .setRequiresBatteryNotLow(true) // Só executa com bateria saudável
+                    .build()
+            )
+            .build()
+
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+            "bank_pruning_work",
+            ExistingPeriodicWorkPolicy.KEEP,
+            request
+        )
+    }
 }

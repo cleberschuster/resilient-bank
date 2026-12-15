@@ -12,8 +12,8 @@ interface TransactionDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(transaction: TransactionEntity)
 
-    // Retorna um Flow reativo: sempre que um registro muda, a UI recebe a nova lista na hora
-    @Query("SELECT * FROM transactions ORDER BY createdAt DESC")
+    // Retorna os 50 registros mais recentes em tempo real para evitar sobrecarga de memória na UI
+    @Query("SELECT * FROM transactions ORDER BY createdAt DESC LIMIT 50")
     fun observeAll(): Flow<List<TransactionEntity>>
 
     // Busca todas as transações que ficaram presas por falta de rede para o WorkManager reconciliar
@@ -28,4 +28,8 @@ interface TransactionDao {
         updatedAt: Long = System.currentTimeMillis(),
         reason: String? = null
     ): Int
+
+    // Deleta do disco local transações concluídas ou falhas mais antigas que o tempo limite (ex: 30 dias)
+    @Query("DELETE FROM transactions WHERE status IN ('COMPLETED', 'FAILED') AND createdAt < :cutoffTimestamp")
+    suspend fun pruneOldTransactions(cutoffTimestamp: Long): Int
 }

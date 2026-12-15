@@ -3,6 +3,7 @@ package com.bank.resilient
 import android.app.Application
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
+import com.bank.resilient.data.worker.ReconciliationScheduler
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
 
@@ -10,9 +11,16 @@ import javax.inject.Inject
 @HiltAndroidApp
 class BankApplication : Application(), Configuration.Provider {
 
-    // Fábrica do Hilt que sabe construir Workers com dependências injetadas no construtor
     @Inject
     lateinit var workerFactory: HiltWorkerFactory
+
+    @Inject
+    lateinit var scheduler: ReconciliationScheduler
+
+    override fun onCreate() {
+        super.onCreate()
+        scheduler.schedulePeriodicPruning()
+    }
 
     // Sobrescreve a configuração padrão do WorkManager para usar o HiltWorkerFactory
     override val workManagerConfiguration: Configuration
