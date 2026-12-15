@@ -34,7 +34,6 @@ class TransferViewModel @Inject constructor(
 
     var destAccount by mutableStateOf("20002-2") // Conta destino cadastrada no PostgreSQL
     var amount by mutableStateOf("150.00")
-    var simulateNetworkDrop by mutableStateOf(false) // Chave para testar queda de rede ao vivo
     var balanceText by mutableStateOf("Carregando...")
     var accountText by mutableStateOf("")
     var statusMessage by mutableStateOf<String?>(null)
@@ -68,7 +67,7 @@ class TransferViewModel @Inject constructor(
         viewModelScope.launch {
             isSubmitting = true
             statusMessage = null
-            repo.initiateTransfer(destAccount, parsed, simulateNetworkDrop).fold(
+            repo.initiateTransfer(destAccount, parsed).fold(
                 onSuccess = { tx ->
                     isSubmitting = false
                     statusMessage = if (tx.status == TransactionStatus.PENDING_CONFIRMATION) {

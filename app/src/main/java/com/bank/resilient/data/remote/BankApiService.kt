@@ -18,7 +18,6 @@ interface BankApiService {
     @POST("v1/transfers")
     suspend fun createTransfer(
         @Header("Idempotency-Key") idempotencyKey: String,
-        @Header("X-Simulate-Drop") simulateDrop: String? = null, // Header opcional para simular queda de rede
         @Body request: TransferRequestDto
     ): Response<TransferResponseDto>
 

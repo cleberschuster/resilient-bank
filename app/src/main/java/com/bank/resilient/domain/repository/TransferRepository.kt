@@ -22,8 +22,7 @@ interface TransferRepository {
     // Inicia uma transferência com persistência local prévia e envio resiliente
     suspend fun initiateTransfer(
         destinationAccount: String,
-        amount: BigDecimal,
-        simulateDrop: Boolean
+        amount: BigDecimal
     ): Result<Transaction>
 
     // Varre transações pendentes e consulta o servidor para reconciliar o desfecho real

@@ -84,8 +84,7 @@ class TransferRepositoryImpl @Inject constructor(
 
     override suspend fun initiateTransfer(
         destinationAccount: String,
-        amount: BigDecimal,
-        simulateDrop: Boolean
+        amount: BigDecimal
     ): Result<Transaction> {
         // PASSO 1: Gera um UUID único no celular ANTES de tocar na rede
         val idempotencyKey = UUID.randomUUID()
@@ -106,7 +105,6 @@ class TransferRepositoryImpl @Inject constructor(
         return try {
             val response = api.createTransfer(
                 idempotencyKey = idempotencyKey.toString(),
-                simulateDrop = if (simulateDrop) "true" else null,
                 request = TransferRequestDto(destinationAccount, amount.toPlainString())
             )
 

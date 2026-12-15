@@ -112,19 +112,6 @@ fun TransferScreen(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            // Switch para simular queda de conexão logo após o servidor gravar no banco
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Switch(
-                    checked = vm.simulateNetworkDrop,
-                    onCheckedChange = { vm.simulateNetworkDrop = it }
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = "Simular queda de internet após envio",
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
-
             vm.statusMessage?.let {
                 Text(it, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             }
