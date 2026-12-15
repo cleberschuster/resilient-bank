@@ -17,6 +17,10 @@ import java.math.BigDecimal
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import androidx.paging.Pager
+import androidx.paging.PagingConfig
+import androidx.paging.PagingData
+import androidx.paging.map
 import javax.net.ssl.SSLPeerUnverifiedException
 
 @Singleton
@@ -29,6 +33,20 @@ class TransferRepositoryImpl @Inject constructor(
 
     override fun observeTransactions(): Flow<List<Transaction>> =
         dao.observeAll().map { list -> list.map { it.toDomain() } }
+
+    override fun observePagedTransactions(): Flow<PagingData<Transaction>> {
+        return Pager(
+            config = PagingConfig(
+                pageSize = 20,
+                enablePlaceholders = false,
+                prefetchDistance = 5
+            )
+        ) {
+            dao.observePaged()
+        }.flow.map { pagingData ->
+            pagingData.map { it.toDomain() }
+        }
+    }
 
     override suspend fun login(cpf: String, password: String): Result<Unit> {
         return try {

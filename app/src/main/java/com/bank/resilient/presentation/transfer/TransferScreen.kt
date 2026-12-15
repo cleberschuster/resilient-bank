@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExitToApp
 import androidx.compose.material.icons.filled.Refresh
@@ -40,6 +39,9 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bank.resilient.domain.model.TransactionStatus
 
+import androidx.paging.compose.collectAsLazyPagingItems
+import androidx.paging.compose.itemKey
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TransferScreen(
@@ -47,6 +49,7 @@ fun TransferScreen(
     vm: TransferViewModel = hiltViewModel()
 ) {
     val txList by vm.transactions.collectAsStateWithLifecycle()
+    val pagedTxList = vm.pagedTransactions.collectAsLazyPagingItems()
     // Verifica se existe alguma transação pendente de confirmação para exibir o banner amarelo
     val hasPending = txList.any { it.status == TransactionStatus.PENDING_CONFIRMATION }
 
@@ -138,31 +141,37 @@ fun TransferScreen(
             }
 
             HorizontalDivider()
-            Text("Extrato Local (Room Criptografado)", fontWeight = FontWeight.Bold)
+            Text("Extrato Local (Paginado Paging 3 + Room)", fontWeight = FontWeight.Bold)
 
-            // Lista reativa das transferências salvas no SQLCipher
+            // Lista paginada de alta performance do Room via Jetpack Paging 3
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(txList, key = { it.idempotencyKey }) { tx ->
-                    val statusColor = when (tx.status) {
-                        TransactionStatus.COMPLETED -> Color(0xFF16A34A)            // Verde
-                        TransactionStatus.PENDING_CONFIRMATION -> Color(0xFFD97706) // Amarelo/Laranja
-                        TransactionStatus.FAILED -> Color(0xFFDC2626)               // Vermelho
-                        else -> Color.Gray
-                    }
+                items(
+                    count = pagedTxList.itemCount,
+                    key = pagedTxList.itemKey { it.idempotencyKey }
+                ) { index ->
+                    val tx = pagedTxList[index]
+                    tx?.let {
+                        val statusColor = when (it.status) {
+                            TransactionStatus.COMPLETED -> Color(0xFF16A34A)            // Verde
+                            TransactionStatus.PENDING_CONFIRMATION -> Color(0xFFD97706) // Amarelo/Laranja
+                            TransactionStatus.FAILED -> Color(0xFFDC2626)               // Vermelho
+                            else -> Color.Gray
+                        }
 
-                    Card(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(12.dp)) {
-                            Text(
-                                text = "Destino: ${tx.destinationAccount} — R$ ${tx.amount.toPlainString()}",
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "Status: ${tx.status.name}",
-                                color = statusColor,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            tx.failureReason?.let {
-                                Text(it, style = MaterialTheme.typography.labelSmall)
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp)) {
+                                Text(
+                                    text = "Destino: ${it.destinationAccount} — R$ ${it.amount.toPlainString()}",
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Status: ${it.status.name}",
+                                    color = statusColor,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                it.failureReason?.let { reason ->
+                                    Text(reason, style = MaterialTheme.typography.labelSmall)
+                                }
                             }
                         }
                     }

@@ -1,5 +1,6 @@
 package com.bank.resilient.data.local.dao
 
+import androidx.paging.PagingSource
 import androidx.room.*
 import com.bank.resilient.data.local.entity.TransactionEntity
 import com.bank.resilient.domain.model.TransactionStatus
@@ -15,6 +16,10 @@ interface TransactionDao {
     // Retorna os 50 registros mais recentes em tempo real para evitar sobrecarga de memória na UI
     @Query("SELECT * FROM transactions ORDER BY createdAt DESC LIMIT 50")
     fun observeAll(): Flow<List<TransactionEntity>>
+
+    // Retorna a fonte de dados paginada para o Jetpack Paging 3
+    @Query("SELECT * FROM transactions ORDER BY createdAt DESC")
+    fun observePaged(): PagingSource<Int, TransactionEntity>
 
     // Busca todas as transações que ficaram presas por falta de rede para o WorkManager reconciliar
     @Query("SELECT * FROM transactions WHERE status IN (:statuses)")

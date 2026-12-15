@@ -1,5 +1,6 @@
 package com.bank.resilient.domain.repository
 
+import androidx.paging.PagingData
 import com.bank.resilient.domain.model.Transaction
 import kotlinx.coroutines.flow.Flow
 import java.math.BigDecimal
@@ -8,6 +9,9 @@ import java.math.BigDecimal
 interface TransferRepository {
     // Fluxo reativo do extrato local: atualiza a tela automaticamente quando o banco muda
     fun observeTransactions(): Flow<List<Transaction>>
+
+    // Fluxo paginado de alta performance com Jetpack Paging 3
+    fun observePagedTransactions(): Flow<PagingData<Transaction>>
 
     // Autentica o usuário e salva os tokens JWT
     suspend fun login(cpf: String, password: String): Result<Unit>

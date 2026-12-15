@@ -5,10 +5,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.paging.PagingData
+import androidx.paging.cachedIn
 import com.bank.resilient.domain.model.Transaction
 import com.bank.resilient.domain.model.TransactionStatus
 import com.bank.resilient.domain.repository.TransferRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -20,6 +23,10 @@ import javax.inject.Inject
 class TransferViewModel @Inject constructor(
     private val repo: TransferRepository
 ) : ViewModel() {
+
+    // Observa o banco local Room paginado de alta performance com Jetpack Paging 3
+    val pagedTransactions: Flow<PagingData<Transaction>> = repo.observePagedTransactions()
+        .cachedIn(viewModelScope)
 
     // Observa o banco local Room em tempo real; qualquer mudança do WorkManager reflete aqui
     val transactions: StateFlow<List<Transaction>> = repo.observeTransactions()
