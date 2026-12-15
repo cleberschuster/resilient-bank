@@ -19,12 +19,16 @@ class PruningWorker @AssistedInject constructor(
 
     override suspend fun doWork(): Result {
         return try {
-            // Apaga transações concluídas ou falhas com mais de 30 dias de idade
+            // 1. Expurgar registros concluídos/falhas com mais de 30 dias de idade
             val thirtyDaysInMillis = TimeUnit.DAYS.toMillis(30)
             val cutoffTimestamp = System.currentTimeMillis() - thirtyDaysInMillis
             dao.pruneOldTransactions(cutoffTimestamp)
+
+            // 2. Trava de segurança: garante que o Room local mantenha no máximo os 100 registros mais recentes
+            dao.pruneExcessTransactions(maxKeepCount = 100)
+
             Result.success()
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             Result.retry()
         }
     }

@@ -41,4 +41,8 @@ interface TransactionDao {
     // Deleta do disco local transações concluídas ou falhas mais antigas que o tempo limite (ex: 30 dias)
     @Query("DELETE FROM transactions WHERE status IN ('COMPLETED', 'FAILED') AND createdAt < :cutoffTimestamp")
     suspend fun pruneOldTransactions(cutoffTimestamp: Long): Int
+
+    // Trava de segurança: limita a quantidade total de transações concluídas armazenadas localmente no Room (ex: max 100)
+    @Query("DELETE FROM transactions WHERE status IN ('COMPLETED', 'FAILED') AND idempotencyKey NOT IN (SELECT idempotencyKey FROM transactions ORDER BY createdAt DESC LIMIT :maxKeepCount)")
+    suspend fun pruneExcessTransactions(maxKeepCount: Int = 100): Int
 }
