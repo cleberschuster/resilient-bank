@@ -17,14 +17,18 @@ import java.math.BigDecimal
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import androidx.paging.ExperimentalPagingApi
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.map
+import com.bank.resilient.data.local.AppDatabase
+import com.bank.resilient.data.remote.mediator.TransactionRemoteMediator
 import javax.net.ssl.SSLPeerUnverifiedException
 
 @Singleton
 class TransferRepositoryImpl @Inject constructor(
+    private val db: AppDatabase,
     private val dao: TransactionDao,
     private val api: BankApiService,
     private val tokenManager: TokenManager,
@@ -34,16 +38,17 @@ class TransferRepositoryImpl @Inject constructor(
     override fun observeTransactions(): Flow<List<Transaction>> =
         dao.observeAll().map { list -> list.map { it.toDomain() } }
 
+    @OptIn(ExperimentalPagingApi::class)
     override fun observePagedTransactions(): Flow<PagingData<Transaction>> {
         return Pager(
             config = PagingConfig(
                 pageSize = 20,
                 enablePlaceholders = false,
                 prefetchDistance = 5
-            )
-        ) {
-            dao.observePaged()
-        }.flow.map { pagingData ->
+            ),
+            remoteMediator = TransactionRemoteMediator(db, api),
+            pagingSourceFactory = { dao.observePaged() }
+        ).flow.map { pagingData ->
             pagingData.map { it.toDomain() }
         }
     }

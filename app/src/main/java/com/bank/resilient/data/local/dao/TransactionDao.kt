@@ -13,6 +13,10 @@ interface TransactionDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(transaction: TransactionEntity)
 
+    // Insere ou atualiza uma lista de transações retornadas pelo RemoteMediator
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(transactions: List<TransactionEntity>)
+
     // Retorna os 50 registros mais recentes em tempo real para evitar sobrecarga de memória na UI
     @Query("SELECT * FROM transactions ORDER BY createdAt DESC LIMIT 50")
     fun observeAll(): Flow<List<TransactionEntity>>

@@ -27,7 +27,10 @@ data class TransferRequestDto(
 
 data class TransferResponseDto(
     @SerializedName("idempotency_key") val idempotencyKey: String,
+    @SerializedName("destination_account") val destinationAccount: String? = null,
+    val amount: String? = null,
     val status: String,
-    @SerializedName("failure_reason") val failureReason: String? = null
+    @SerializedName("failure_reason") val failureReason: String? = null,
+    @SerializedName("created_at") val createdAt: Long? = null
 )
 

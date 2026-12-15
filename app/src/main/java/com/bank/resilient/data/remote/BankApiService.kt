@@ -25,4 +25,11 @@ interface BankApiService {
     // Endpoint de reconciliação: descobre se uma transferência sem resposta foi concluída ou não
     @GET("v1/transfers/status/{idempotencyKey}")
     suspend fun getTransferStatus(@Path("idempotencyKey") idempotencyKey: String): Response<TransferResponseDto>
+
+    // Endpoint de histórico paginado do servidor para o RemoteMediator
+    @GET("v1/transfers/history")
+    suspend fun getTransferHistory(
+        @Query("page") page: Int,
+        @Query("size") size: Int
+    ): Response<List<TransferResponseDto>>
 }
