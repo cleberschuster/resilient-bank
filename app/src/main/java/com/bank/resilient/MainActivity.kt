@@ -5,7 +5,11 @@ import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.fragment.app.FragmentActivity
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
 import com.bank.resilient.data.local.security.TokenManager
+import com.bank.resilient.presentation.extrato.ExtratoScreen
 import com.bank.resilient.presentation.login.LoginScreen
 import com.bank.resilient.presentation.transfer.TransferScreen
 import dagger.hilt.android.AndroidEntryPoint
@@ -27,13 +31,29 @@ class MainActivity : FragmentActivity() {
                 var isLoggedIn by remember { mutableStateOf(tokenManager.getAccessToken() != null) }
 
                 if (isLoggedIn) {
-                    // Se estiver logado, abre diretamente a tela de transferências
-                    TransferScreen(
-                        onLogout = {
-                            tokenManager.clearTokens() // Limpa tokens ao sair
-                            isLoggedIn = false
+                    val navController = rememberNavController()
+                    
+                    // Configuração de Navegação Segura com Jetpack Navigation Compose
+                    NavHost(navController = navController, startDestination = "transfer") {
+                        composable("transfer") {
+                            TransferScreen(
+                                onLogout = {
+                                    tokenManager.clearTokens() // Limpa tokens ao sair
+                                    isLoggedIn = false
+                                },
+                                onNavigateToExtrato = {
+                                    navController.navigate("extrato")
+                                }
+                            )
                         }
-                    )
+                        composable("extrato") {
+                            ExtratoScreen(
+                                onBack = {
+                                    navController.popBackStack()
+                                }
+                            )
+                        }
+                    }
                 } else {
                     // Caso contrário, exibe a tela de login
                     LoginScreen(onLoginSuccess = { isLoggedIn = true })

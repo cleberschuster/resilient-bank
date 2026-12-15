@@ -60,7 +60,7 @@ class TransferViewModel @Inject constructor(
         }
     }
 
-    fun executeTransfer() {
+    fun executeTransfer(onSuccess: () -> Unit = {}) {
         val parsed = amount.toBigDecimalOrNull() ?: return
         if (parsed <= BigDecimal.ZERO || isSubmitting) return
 
@@ -76,6 +76,7 @@ class TransferViewModel @Inject constructor(
                         "✅ Transferência efetivada!"
                     }
                     refreshBalance()
+                    onSuccess()
                 },
                 onFailure = {
                     isSubmitting = false
