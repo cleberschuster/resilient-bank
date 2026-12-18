@@ -20,6 +20,7 @@ import com.bank.resilient.domain.model.TransactionStatus
 import com.bank.resilient.domain.repository.TransferRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
@@ -93,15 +94,20 @@ class TransferRepositoryImpl @Inject constructor(
     }
 
     /**
-     * Inicia a transferência com proteção anticorrupção de escopo.
-     * Envolve a operação em ApplicationScope + NonCancellable para garantir que o fechamento
-     * do app no meio da execução não interrompa o processo atômico.
+     * Inicia a transferência com proteção anticorrupção de escopo (Padrão Recomendado pelo Google Android).
+     *
+     * 1. Usa externalScope.async: Associa a coroutine ao tempo de vida da Application.
+     *    Se a ViewModel for destruída (ex: usuário fechar a tela), a coroutine CONTINUA executando no background.
+     * 2. Usa withContext(NonCancellable): Garante que as operações de escrita no Room sejam atômicas
+     *    e ininterrompíveis, eliminando qualquer risco de corrupção do estado local.
+     * 3. Termina com .await(): Permite que a ViewModel/UI aguarde o retorno assíncrono caso a tela continue aberta.
      */
     override suspend fun initiateTransfer(
         destinationAccount: String,
         amount: BigDecimal
-    ): Result<Transaction> = withContext(externalScope.coroutineContext + NonCancellable) {
-        // PASSO 1: Gera um UUID único de idempotência no celular ANTES de tocar na rede
+    ): Result<Transaction> = externalScope.async {
+        // PASSO 1: Gera um UUID único de idempotência no celular ANTES de tocar na rede.
+        // Garante que, mesmo com retentativas, o servidor backend nunca processe o mesmo débito duas vezes.
         val idempotencyKey = UUID.randomUUID()
         val now = System.currentTimeMillis()
         val entity = TransactionEntity(
@@ -113,14 +119,17 @@ class TransferRepositoryImpl @Inject constructor(
             updatedAt = now
         )
 
-        // PASSO 2: Persiste imediatamente no Room criptografado em ~2 milissegundos
-        dao.upsert(entity)
+        // PASSO 2: Persiste imediatamente no Room criptografado (Single Source of Truth).
+        // Protegido com NonCancellable para garantir a atomicidade da escrita em disco.
+        withContext(NonCancellable) {
+            dao.upsert(entity)
+        }
 
         // PASSO 3 (BLINDAGEM PREVENTIVA): Registra IMEDIATAMENTE o WorkManager no banco de jobs do Android OS.
-        // Se o aplicativo for morto 0,1s depois, o sistema operacional Android JÁ possui o trabalho registrado!
+        // Se o app ou o processo for destruído logo em seguida, o sistema operacional Android manterá a tarefa agendada!
         scheduler.scheduleReconciliation()
 
-        // PASSO 4: Tenta o envio direto em tempo real para obter resposta instantânea
+        // PASSO 4: Tenta o envio direto em tempo real para obter resposta instantânea da API Retrofit.
         try {
             val response = api.createTransfer(
                 idempotencyKey = idempotencyKey.toString(),
@@ -128,24 +137,39 @@ class TransferRepositoryImpl @Inject constructor(
             )
 
             if (response.isSuccessful && response.body() != null) {
+                // Sucesso na resposta HTTP: Mapeia o status final retornado pelo banco (COMPLETED / FAILED)
                 val body = response.body()!!
                 val finalStatus = mapStatus(body.status)
-                dao.updateStatus(idempotencyKey, finalStatus, reason = body.failureReason)
+                
+                // Grava o status final no Room com NonCancellable (ininterrompível)
+                withContext(NonCancellable) {
+                    dao.updateStatus(idempotencyKey, finalStatus, reason = body.failureReason)
+                }
                 Result.success(entity.copy(status = finalStatus, failureReason = body.failureReason).toDomain())
             } else {
+                // Servidor recusou a transação (ex: saldo insuficiente, HTTP 400/500)
                 val reason = "Recusada pelo banco (HTTP ${response.code()})"
-                dao.updateStatus(idempotencyKey, TransactionStatus.FAILED, reason = reason)
+                withContext(NonCancellable) {
+                    dao.updateStatus(idempotencyKey, TransactionStatus.FAILED, reason = reason)
+                }
                 Result.failure(Exception(reason))
             }
         } catch (sslEx: SSLPeerUnverifiedException) {
-            dao.updateStatus(idempotencyKey, TransactionStatus.FAILED, reason = "Bloqueio de segurança SSL.")
+            // Ataque MITM ou falha de Certificate Pinning: Bloqueia imediatamente
+            withContext(NonCancellable) {
+                dao.updateStatus(idempotencyKey, TransactionStatus.FAILED, reason = "Bloqueio de segurança SSL.")
+            }
             Result.failure(sslEx)
         } catch (netEx: IOException) {
+            // CENÁRIO CRÍTICO OFFLINE: A internet caiu ou deu timeout.
+            // O status muda para PENDING_CONFIRMATION e o WorkManager assumirá assim que a rede voltar.
             val msg = "Sem resposta do servidor. Reconciliando assim que a internet voltar."
-            dao.updateStatus(idempotencyKey, TransactionStatus.PENDING_CONFIRMATION, reason = msg)
+            withContext(NonCancellable) {
+                dao.updateStatus(idempotencyKey, TransactionStatus.PENDING_CONFIRMATION, reason = msg)
+            }
             Result.success(entity.copy(status = TransactionStatus.PENDING_CONFIRMATION, failureReason = msg).toDomain())
         }
-    }
+    }.await() // Suspende a ViewModel para obter a resposta se a UI ainda estiver aberta
 
     override suspend fun reconcilePendingTransactions(): Result<Unit> {
         // Busca todas as transações locais que ficaram em estado incerto
