@@ -27,10 +27,10 @@ class ReconciliationScheduler @Inject constructor(
             )
             .build()
 
-        // ExistingWorkPolicy.KEEP evita agendar trabalhadores duplicados ao mesmo tempo
+        // ExistingWorkPolicy.REPLACE substitui tarefas antigas concluídas/falhas e garante que o novo job rode imediatamente ao reconectar
         WorkManager.getInstance(context).enqueueUniqueWork(
             "bank_reconciliation_work",
-            ExistingWorkPolicy.KEEP,
+            ExistingWorkPolicy.REPLACE,
             request
         )
     }

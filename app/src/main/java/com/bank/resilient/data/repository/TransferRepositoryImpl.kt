@@ -171,41 +171,59 @@ class TransferRepositoryImpl @Inject constructor(
         }
     }.await() // Suspende a ViewModel para obter a resposta se a UI ainda estiver aberta
 
-    override suspend fun reconcilePendingTransactions(): Result<Unit> {
-        // Busca todas as transações locais que ficaram em estado incerto
+    override suspend fun reconcilePendingTransactions(): Result<Unit> = externalScope.async {
+        // Busca todas as transações locais que ficaram em estado incerto (CREATED, PENDING_CONFIRMATION, PROCESSING)
         val pending = dao.getTransactionsByStatuses(
             listOf(TransactionStatus.CREATED, TransactionStatus.PENDING_CONFIRMATION, TransactionStatus.PROCESSING)
         )
-        if (pending.isEmpty()) return Result.success(Unit)
+        if (pending.isEmpty()) return@async Result.success(Unit)
 
         var anyNetworkError = false
         for (tx in pending) {
             try {
-                // Pergunta ao servidor qual o status real daquela Idempotency-Key
+                // Pergunta ao servidor qual o status real daquela Idempotency-Key (UUID)
                 val res = api.getTransferStatus(tx.idempotencyKey.toString())
 
                 if (res.isSuccessful && res.body() != null) {
-                    // O servidor JÁ havia processado! Apenas atualizamos o banco local sem duplicar!
+                    // O servidor JÁ havia processado! Atualiza o banco local sem duplicar cobrança!
                     val body = res.body()!!
-                    dao.updateStatus(tx.idempotencyKey, mapStatus(body.status), reason = body.failureReason)
+                    val finalStatus = mapStatus(body.status)
+                    withContext(NonCancellable) {
+                        dao.updateStatus(tx.idempotencyKey, finalStatus, reason = body.failureReason)
+                    }
                 } else if (res.code() == 404) {
-                    // A queda aconteceu ANTES da requisição chegar ao servidor (404 Not Found).
-                    // Agora é 100% seguro reenviar usando a MESMA Idempotency-Key!
+                    // A requisição original não chegou ao servidor (HTTP 404 Not Found).
+                    // Reenvia a transferência com a MESMA Idempotency-Key!
                     val retry = api.createTransfer(
                         idempotencyKey = tx.idempotencyKey.toString(),
                         request = TransferRequestDto(tx.destinationAccount, tx.amount.toPlainString())
                     )
                     if (retry.isSuccessful && retry.body() != null) {
                         val body = retry.body()!!
-                        dao.updateStatus(tx.idempotencyKey, mapStatus(body.status), reason = body.failureReason)
+                        val finalStatus = mapStatus(body.status)
+                        withContext(NonCancellable) {
+                            dao.updateStatus(tx.idempotencyKey, finalStatus, reason = body.failureReason)
+                        }
+                    } else if (retry.code() in 400..499) {
+                        // Se a retentativa foi recusada definitivamente pelo banco (ex: saldo insuficiente)
+                        val reason = "Recusada pelo banco na reconciliação (HTTP ${retry.code()})"
+                        withContext(NonCancellable) {
+                            dao.updateStatus(tx.idempotencyKey, TransactionStatus.FAILED, reason = reason)
+                        }
+                    }
+                } else if (res.code() in 400..499) {
+                    // Se a consulta retornou erro de cliente permanente
+                    val reason = "Falha ao consultar status (${res.code()})"
+                    withContext(NonCancellable) {
+                        dao.updateStatus(tx.idempotencyKey, TransactionStatus.FAILED, reason = reason)
                     }
                 }
-            } catch (e: IOException) {
+            } catch (_: IOException) {
                 anyNetworkError = true
             }
         }
-        return if (anyNetworkError) Result.failure(IOException("Rede ainda instável")) else Result.success(Unit)
-    }
+        return@async if (anyNetworkError) Result.failure(IOException("Rede ainda instável")) else Result.success(Unit)
+    }.await()
 
     private fun mapStatus(s: String): TransactionStatus = when (s.uppercase()) {
         "COMPLETED" -> TransactionStatus.COMPLETED

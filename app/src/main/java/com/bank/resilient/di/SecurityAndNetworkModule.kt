@@ -79,7 +79,7 @@ object SecurityAndNetworkModule {
     @Singleton
     fun provideApiService(client: OkHttpClient): BankApiService {
         // IMPORTANTE: IP da máquina local (192.168.0.12) ou 10.0.2.2 no Emulador
-        val baseUrl = if (BuildConfig.DEBUG) "http://192.168.0.12:8080/" else "https://bancoresiliente.com.br/"
+        val baseUrl = if (BuildConfig.DEBUG) "http://192.168.0.4:8080/" else "https://bancoresiliente.com.br/"
         return Retrofit.Builder()
             .baseUrl(baseUrl)
             .client(client)

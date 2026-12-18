@@ -40,19 +40,30 @@ class TransferViewModel @Inject constructor(
     var isSubmitting by mutableStateOf(false)
 
     init {
+        reconcilePending()
         refreshBalance()
-        // Sempre que o WorkManager reconciliar uma transação para COMPLETED, atualiza o saldo!
+        // Sempre que a reconciliação ou WorkManager alterar transações no Room, atualiza o saldo!
         viewModelScope.launch {
             transactions.collect { list ->
                 if (list.any { it.status == TransactionStatus.COMPLETED }) {
-                    refreshBalance()
+                    repo.fetchAccountBalance().onSuccess { (acc, bal) ->
+                        accountText = acc
+                        balanceText = "R$ $bal"
+                    }
                 }
             }
         }
     }
 
+    fun reconcilePending() {
+        viewModelScope.launch {
+            repo.reconcilePendingTransactions()
+        }
+    }
+
     fun refreshBalance() {
         viewModelScope.launch {
+            repo.reconcilePendingTransactions()
             repo.fetchAccountBalance().onSuccess { (acc, bal) ->
                 accountText = acc
                 balanceText = "R$ $bal"
