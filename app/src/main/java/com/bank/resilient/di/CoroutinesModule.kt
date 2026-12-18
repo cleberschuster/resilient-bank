@@ -23,13 +23,17 @@ annotation class IoDispatcher
 @InstallIn(SingletonComponent::class)
 object CoroutinesModule {
 
+    /**
+     * Provê o CoroutineDispatcher otimizado para operações de Entrada e Saída (I/O).
+     * Recomendado pelo guia oficial do Google para injeção de dependências em chamadas HTTP e Room SQLite.
+     */
     @Provides
     @IoDispatcher
     fun provideIoDispatcher(): CoroutineDispatcher = Dispatchers.IO
 
     /**
      * ApplicationScope: Sobrevive ao fechamento de qualquer tela ou ViewModel.
-     * Utilizado para tarefas críticas de negócio que NUNCA podem ser canceladas se o usuário fechar o app.
+     * Utilizado para tarefas críticas de negócio (escritas no Room e retentativas) que NUNCA podem ser canceladas se o usuário fechar o app.
      */
     @Provides
     @Singleton
