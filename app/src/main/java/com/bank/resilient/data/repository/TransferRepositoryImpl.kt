@@ -160,7 +160,7 @@ class TransferRepositoryImpl @Inject constructor(
                 dao.updateStatus(idempotencyKey, TransactionStatus.FAILED, reason = "Bloqueio de segurança SSL.")
             }
             Result.failure(sslEx)
-        } catch (netEx: IOException) {
+        } catch (_: IOException) {
             // CENÁRIO CRÍTICO OFFLINE: A internet caiu ou deu timeout.
             // O status muda para PENDING_CONFIRMATION e o WorkManager assumirá assim que a rede voltar.
             val msg = "Sem resposta do servidor. Reconciliando assim que a internet voltar."
