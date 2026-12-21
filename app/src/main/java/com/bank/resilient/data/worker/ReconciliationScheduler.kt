@@ -27,7 +27,12 @@ class ReconciliationScheduler @Inject constructor(
             )
             .build()
 
-        // ExistingWorkPolicy.KEEP evita agendar trabalhadores duplicados ao mesmo tempo
+        // ExistingWorkPolicy.KEEP:
+        // Evita agendar múltiplos trabalhadores duplicados no SO.
+        // Se o usuário fizer 5 transferências seguidas offline, o WorkManager mantém APENAS 1 job único
+        // pendente na fila (descarta as chamadas duplicadas).
+        // Quando a internet voltar, essa tarefa única executará o ReconciliationWorker, que lerá
+        // TODAS as N transações pendentes salvas no Room de uma só vez, em lote e na ordem FIFO estrita (createdAt ASC).
         WorkManager.getInstance(context).enqueueUniqueWork(
             "bank_reconciliation_work",
             ExistingWorkPolicy.KEEP,
