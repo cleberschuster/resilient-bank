@@ -44,8 +44,13 @@ interface TransactionDao {
     /**
      * Busca todas as transações que ficaram em estados pendentes/incertos
      * para que o ReconciliationWorker realize a reconciliação automática.
+     *
+     * GARANTIA CRÍTICA FIFO (First-In, First-Out):
+     * Inclui obrigatoriamente 'ORDER BY createdAt ASC' para que a reconciliação
+     * processe sempre a transação mais antiga PRIMEIRO, preservando a consistência
+     * do saldo contábil e a ordem causal dos lançamentos.
      */
-    @Query("SELECT * FROM transactions WHERE status IN (:statuses)")
+    @Query("SELECT * FROM transactions WHERE status IN (:statuses) ORDER BY createdAt ASC")
     suspend fun getTransactionsByStatuses(statuses: List<TransactionStatus>): List<TransactionEntity>
 
     /**
