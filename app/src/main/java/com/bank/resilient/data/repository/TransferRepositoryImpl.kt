@@ -106,8 +106,19 @@ class TransferRepositoryImpl @Inject constructor(
         destinationAccount: String,
         amount: BigDecimal
     ): Result<Transaction> = externalScope.async {
-        // PASSO 1: Gera um UUID único de idempotência no celular ANTES de tocar na rede.
-        // Garante que, mesmo com retentativas, o servidor backend nunca processe o mesmo débito duas vezes.
+        // PASSO 1.1 (VALIDAÇÃO DE UX/BLOQUEIO):
+        // Se o usuário já possui alguma transação pendente de confirmação no banco local,
+        // bloqueia a criação de uma nova transferência para garantir transparência e evitar saldo imprevisível.
+        val existingPending = dao.getTransactionsByStatuses(
+            listOf(TransactionStatus.CREATED, TransactionStatus.PENDING_CONFIRMATION, TransactionStatus.PROCESSING)
+        )
+        if (existingPending.isNotEmpty()) {
+            return@async Result.failure(
+                Exception("Você possui uma transferência pendente de confirmação. Aguarde a reconciliação para realizar uma nova transferência.")
+            )
+        }
+
+        // PASSO 1.2: Se NÃO houver pendências, gera a chave de idempotência e a entidade
         val idempotencyKey = UUID.randomUUID()
         val now = System.currentTimeMillis()
         val entity = TransactionEntity(
@@ -120,13 +131,11 @@ class TransferRepositoryImpl @Inject constructor(
         )
 
         // PASSO 2: Persiste imediatamente no Room criptografado (Single Source of Truth).
-        // Protegido com NonCancellable para garantir a atomicidade da escrita em disco.
         withContext(NonCancellable) {
             dao.upsert(entity)
         }
 
-        // PASSO 3 (BLINDAGEM PREVENTIVA): Registra IMEDIATAMENTE o WorkManager no banco de jobs do Android OS.
-        // Se o app ou o processo for destruído logo em seguida, o sistema operacional Android manterá a tarefa agendada!
+        // PASSO 3 (BLINDAGEM PREVENTIVA): Registra IMEDIATAMENTE o WorkManager no banco de jobs do OS.
         scheduler.scheduleReconciliation()
 
         // PASSO 4: Tenta o envio direto em tempo real para obter resposta instantânea da API Retrofit.
