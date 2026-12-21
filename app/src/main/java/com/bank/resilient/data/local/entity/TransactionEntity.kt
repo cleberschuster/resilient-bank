@@ -1,14 +1,20 @@
 package com.bank.resilient.data.local.entity
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.bank.resilient.domain.model.Transaction
 import com.bank.resilient.domain.model.TransactionStatus
 import java.math.BigDecimal
 import java.util.UUID
 
-// Tabela física no banco SQLCipher. A idempotencyKey é a chave primária (impede duplicatas locais)
-@Entity(tableName = "transactions")
+// Tabela física no banco SQLCipher. A idempotencyKey é a chave primária (impede duplicatas locais).
+// Inclui índice na coluna createdAt (Recomendação de Performance Oficial do Google Android)
+// para otimizar buscas ordenadas por data (ORDER BY createdAt ASC/DESC).
+@Entity(
+    tableName = "transactions",
+    indices = [Index(value = ["createdAt"])]
+)
 data class TransactionEntity(
     @PrimaryKey val idempotencyKey: UUID,
     val destinationAccount: String,
