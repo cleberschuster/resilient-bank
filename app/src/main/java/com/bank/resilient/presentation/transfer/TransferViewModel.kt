@@ -40,19 +40,14 @@ class TransferViewModel @Inject constructor(
     var isSubmitting by mutableStateOf(false)
 
     init {
-        refreshBalance()
-        // Sempre que o WorkManager reconciliar uma transação para COMPLETED, atualiza o saldo!
-        viewModelScope.launch {
-            transactions.collect { list ->
-                if (list.any { it.status == TransactionStatus.COMPLETED }) {
-                    refreshBalance()
-                }
-            }
-        }
+        refreshBalance() // Força a reconciliação e atualização de saldo no arranque do app
     }
 
     fun refreshBalance() {
         viewModelScope.launch {
+            // Tenta reconciliar qualquer pendência acumulada em 1º plano imediatamente!
+            // Isso ignora o timer de Backoff Exponencial do WorkManager quando o usuário abre o app.
+            repo.reconcilePendingTransactions()
             repo.fetchAccountBalance().onSuccess { (acc, bal) ->
                 accountText = acc
                 balanceText = "R$ $bal"
