@@ -172,39 +172,74 @@ class TransferRepositoryImpl @Inject constructor(
     }.await() // Suspende a ViewModel para obter a resposta se a UI ainda estiver aberta
 
     override suspend fun reconcilePendingTransactions(): Result<Unit> {
-        // Busca todas as transações locais que ficaram em estado incerto
+        // PASSO CRÍTICO: Busca todas as transações pendentes ordenadas estritamente pela data de criação (createdAt ASC / FIFO).
+        // A transação mais antiga criada pelo usuário estará SEMPRE na primeira posição (pending[0]).
         val pending = dao.getTransactionsByStatuses(
             listOf(TransactionStatus.CREATED, TransactionStatus.PENDING_CONFIRMATION, TransactionStatus.PROCESSING)
         )
         if (pending.isEmpty()) return Result.success(Unit)
 
-        var anyNetworkError = false
+        // Processamento sequencial estrito da primeira (mais antiga) à última (mais recente)
         for (tx in pending) {
             try {
-                // Pergunta ao servidor qual o status real daquela Idempotency-Key
+                // Atualiza o status local para PROCESSING para notificar a UI de que a reconciliação está em andamento
+                withContext(NonCancellable) {
+                    dao.updateStatus(tx.idempotencyKey, TransactionStatus.PROCESSING)
+                }
+
+                // 1. Consulta o status da transação no backend usando a chave de idempotência original
                 val res = api.getTransferStatus(tx.idempotencyKey.toString())
 
                 if (res.isSuccessful && res.body() != null) {
-                    // O servidor JÁ havia processado! Apenas atualizamos o banco local sem duplicar!
+                    // O servidor JÁ havia processado a transação antes da queda de conexão.
+                    // Atualiza o status local sem duplicar o lançamento no banco.
                     val body = res.body()!!
-                    dao.updateStatus(tx.idempotencyKey, mapStatus(body.status), reason = body.failureReason)
+                    val finalStatus = mapStatus(body.status)
+                    withContext(NonCancellable) {
+                        dao.updateStatus(tx.idempotencyKey, finalStatus, reason = body.failureReason)
+                    }
                 } else if (res.code() == 404) {
-                    // A queda aconteceu ANTES da requisição chegar ao servidor (404 Not Found).
-                    // Agora é 100% seguro reenviar usando a MESMA Idempotency-Key!
+                    // HTTP 404 Not Found: A requisição original nunca chegou ao backend.
+                    // Reenvia a transação de forma segura usando a MESMA Idempotency-Key original!
                     val retry = api.createTransfer(
                         idempotencyKey = tx.idempotencyKey.toString(),
                         request = TransferRequestDto(tx.destinationAccount, tx.amount.toPlainString())
                     )
                     if (retry.isSuccessful && retry.body() != null) {
                         val body = retry.body()!!
-                        dao.updateStatus(tx.idempotencyKey, mapStatus(body.status), reason = body.failureReason)
+                        val finalStatus = mapStatus(body.status)
+                        withContext(NonCancellable) {
+                            dao.updateStatus(tx.idempotencyKey, finalStatus, reason = body.failureReason)
+                        }
+                    } else {
+                        // Rejeição por regra de negócio (ex: Saldo Insuficiente, HTTP 400/422)
+                        val reason = "Recusada pelo banco (HTTP ${retry.code()})"
+                        withContext(NonCancellable) {
+                            dao.updateStatus(tx.idempotencyKey, TransactionStatus.FAILED, reason = reason)
+                        }
                     }
+                } else {
+                    // Servidor respondeu com erro temporário (ex: HTTP 500/503)
+                    withContext(NonCancellable) {
+                        dao.updateStatus(tx.idempotencyKey, TransactionStatus.PENDING_CONFIRMATION, reason = "Servidor temporariamente indisponível (HTTP ${res.code()})")
+                    }
+                    // Aborta o lote para tentar novamente via WorkManager sem furar a fila FIFO
+                    return Result.failure(Exception("Erro temporário no servidor durante a reconciliação da transação ${tx.idempotencyKey}"))
                 }
             } catch (e: IOException) {
-                anyNetworkError = true
+                // REGRA CRÍTICA FIFO (STOP-ON-FIRST-FAILURE):
+                // Se a conexão de rede falhar durante o envio da transação mais antiga,
+                // redefinimos seu status para PENDING_CONFIRMATION e ABORTAMOS o lote imediatamente!
+                // NUNCA prosseguimos para as transações mais recentes da lista enquanto a mais antiga estiver pendente.
+                withContext(NonCancellable) {
+                    dao.updateStatus(tx.idempotencyKey, TransactionStatus.PENDING_CONFIRMATION, reason = "Rede instável durante reconciliação.")
+                }
+                return Result.failure(
+                    IOException("Rede instável durante o processamento da transação mais antiga (${tx.idempotencyKey}). Abortando lote FIFO.", e)
+                )
             }
         }
-        return if (anyNetworkError) Result.failure(IOException("Rede ainda instável")) else Result.success(Unit)
+        return Result.success(Unit)
     }
 
     private fun mapStatus(s: String): TransactionStatus = when (s.uppercase()) {
