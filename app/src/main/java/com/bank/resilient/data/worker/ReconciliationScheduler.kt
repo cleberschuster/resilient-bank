@@ -13,13 +13,17 @@ class ReconciliationScheduler @Inject constructor(
 ) {
     // Agenda uma tarefa garantida pelo sistema Android que só executa quando houver internet
     fun scheduleReconciliation() {
+        // 1. Falta de Internet no Celular: É tratada pela Constraint (NetworkType.CONNECTED),
+        // que pausa a execução e roda IMEDIATAMENTE assim que o Wi-Fi/4G volta.
         val constraints = Constraints.Builder()
-            .setRequiredNetworkType(NetworkType.CONNECTED) // Exige rede ativa
+            .setRequiredNetworkType(NetworkType.CONNECTED) // Exige internet ativa
             .build()
 
+        // 2. Backoff Exponencial (setBackoffCriteria): É ativado quando o celular TEM internet,
+        // mas a execução falha por outro motivo (IP incorreto, servidor fora do ar, erro 500 ou timeout HTTP).
+        // Nesses casos, re-tenta em intervalos crescentes exponenciais (10s, 20s, 40s, 80s...).
         val request = OneTimeWorkRequestBuilder<ReconciliationWorker>()
             .setConstraints(constraints)
-            // Se a rede oscilar novamente, aguarda em intervalos crescentes (10s, 20s, 40s...)
             .setBackoffCriteria(
                 BackoffPolicy.EXPONENTIAL,
                 WorkRequest.MIN_BACKOFF_MILLIS,
