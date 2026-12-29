@@ -55,8 +55,15 @@ interface TransactionDao {
 
     /**
      * Atualiza o status, o timestamp de modificação e o motivo de falha de uma transação específica via UUID (idempotencyKey).
+     * Inclui guarda de concorrência (AND status NOT IN ('COMPLETED', 'FAILED')) para garantir que
+     * estados finais nunca sejam sobrescritos por processos lentos ou concorrentes em segundo plano.
      */
-    @Query("UPDATE transactions SET status = :status, updatedAt = :updatedAt, failureReason = :reason WHERE idempotencyKey = :key")
+    @Query("""
+        UPDATE transactions 
+        SET status = :status, updatedAt = :updatedAt, failureReason = :reason 
+        WHERE idempotencyKey = :key 
+          AND status NOT IN ('COMPLETED', 'FAILED')
+    """)
     suspend fun updateStatus(
         key: UUID,
         status: TransactionStatus,

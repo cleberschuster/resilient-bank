@@ -135,10 +135,7 @@ class TransferRepositoryImpl @Inject constructor(
             dao.upsert(entity)
         }
 
-        // PASSO 3 (BLINDAGEM PREVENTIVA): Registra IMEDIATAMENTE o WorkManager no banco de jobs do OS.
-        scheduler.scheduleReconciliation()
-
-        // PASSO 4: Tenta o envio direto em tempo real para obter resposta instantânea da API Retrofit.
+        // PASSO 3: Tenta o envio direto em tempo real para obter resposta instantânea da API Retrofit.
         try {
             val response = api.createTransfer(
                 idempotencyKey = idempotencyKey.toString(),
@@ -176,6 +173,10 @@ class TransferRepositoryImpl @Inject constructor(
             withContext(NonCancellable) {
                 dao.updateStatus(idempotencyKey, TransactionStatus.PENDING_CONFIRMATION, reason = msg)
             }
+
+            // Agenda o WorkManager reativamente apenas quando a rede comprovadamente falhar
+            scheduler.scheduleReconciliation()
+
             Result.success(entity.copy(status = TransactionStatus.PENDING_CONFIRMATION, failureReason = msg).toDomain())
         }
     }.await() // Suspende a ViewModel para obter a resposta se a UI ainda estiver aberta

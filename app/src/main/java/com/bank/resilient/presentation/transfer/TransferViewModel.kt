@@ -41,6 +41,23 @@ class TransferViewModel @Inject constructor(
 
     init {
         refreshBalance() // Força a reconciliação e atualização de saldo no arranque do app
+
+        // Observa o fluxo de transações: se o WorkManager concluir uma reconciliação em background,
+        // atualiza o saldo da conta automaticamente.
+        viewModelScope.launch {
+            var previousHasPending = false
+            repo.observeTransactions().collect { list ->
+                val hasPending = list.any {
+                    it.status == TransactionStatus.CREATED ||
+                            it.status == TransactionStatus.PENDING_CONFIRMATION ||
+                            it.status == TransactionStatus.PROCESSING
+                }
+                if (previousHasPending && !hasPending) {
+                    refreshBalance()
+                }
+                previousHasPending = hasPending
+            }
+        }
     }
 
     fun refreshBalance() {
