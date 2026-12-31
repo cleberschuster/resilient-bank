@@ -55,9 +55,9 @@ class TransferRepositoryImpl @Inject constructor(
     override fun observePagedTransactions(): Flow<PagingData<Transaction>> {
         return Pager(
             config = PagingConfig(
-                pageSize = 4,
+                pageSize = 1,
                 enablePlaceholders = false,
-                prefetchDistance = 2
+                prefetchDistance = 1
             ),
             remoteMediator = TransactionRemoteMediator(db, api),
             pagingSourceFactory = { dao.observePaged() }
@@ -72,7 +72,6 @@ class TransferRepositoryImpl @Inject constructor(
             if (res.isSuccessful && res.body() != null) {
                 val body = res.body()!!
                 tokenManager.saveSession(body.accessToken, body.refreshToken, body.accountNumber)
-                syncInitialHistory()
                 Result.success(Unit)
             } else {
                 Result.failure(Exception("CPF ou senha inválidos"))
@@ -253,28 +252,6 @@ class TransferRepositoryImpl @Inject constructor(
             }
         }
         return Result.success(Unit)
-    }
-
-    /**
-     * Sincronização Inicial (Initial Sync): Busca o histórico de transações mais recente do backend
-     * e o persiste no Room local (SSOT). Isso garante que, caso o app seja instalado em um novo dispositivo
-     * ou seja reaberto do zero, o banco de dados local seja adequadamente hidratado.
-     */
-    override suspend fun syncInitialHistory(): Result<Unit> {
-        return try {
-            val response = api.getTransferHistory(page = 1, size = 4)
-            if (response.isSuccessful && response.body() != null) {
-                val dtos = response.body()!!
-                db.withTransaction {
-                    dao.upsertSmart(dtos)
-                }
-                Result.success(Unit)
-            } else {
-                Result.failure(Exception("Falha ao sincronizar histórico: HTTP ${response.code()}"))
-            }
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
     }
 
     private fun mapStatus(s: String): TransactionStatus = when (s.uppercase()) {
