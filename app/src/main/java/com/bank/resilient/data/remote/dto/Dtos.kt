@@ -38,18 +38,23 @@ data class TransferResponseDto(
     @SerializedName("created_at") val createdAt: Long? = null
 )
 
-fun TransferResponseDto.toEntity(): TransactionEntity {
+fun TransferResponseDto.toEntity(existingCreatedAt: Long? = null): TransactionEntity {
+    val key = try {
+        UUID.fromString(idempotencyKey)
+    } catch (_: Exception) {
+        UUID.randomUUID()
+    }
+    // Preserva a data de criação: 1º data do backend; 2º data local já gravada; 3º fallback tempo atual
+    val finalCreatedAt = createdAt ?: existingCreatedAt ?: System.currentTimeMillis()
+    val finalUpdatedAt = System.currentTimeMillis()
+
     return TransactionEntity(
-        idempotencyKey = try {
-            UUID.fromString(idempotencyKey)
-        } catch (_: Exception) {
-            UUID.randomUUID()
-        },
+        idempotencyKey = key,
         destinationAccount = destinationAccount ?: "",
         amount = amount?.toBigDecimalOrNull() ?: BigDecimal.ZERO,
         status = mapStatus(status),
-        createdAt = createdAt ?: System.currentTimeMillis(),
-        updatedAt = createdAt ?: System.currentTimeMillis(),
+        createdAt = finalCreatedAt,
+        updatedAt = finalUpdatedAt,
         failureReason = failureReason
     )
 }

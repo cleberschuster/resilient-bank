@@ -3,6 +3,8 @@ package com.bank.resilient.data.local.dao
 import androidx.paging.PagingSource
 import androidx.room.*
 import com.bank.resilient.data.local.entity.TransactionEntity
+import com.bank.resilient.data.remote.dto.TransferResponseDto
+import com.bank.resilient.data.remote.dto.toEntity
 import com.bank.resilient.domain.model.TransactionStatus
 import kotlinx.coroutines.flow.Flow
 import java.util.UUID
@@ -84,4 +86,29 @@ interface TransactionDao {
      */
     @Query("DELETE FROM transactions WHERE status IN ('COMPLETED', 'FAILED') AND idempotencyKey NOT IN (SELECT idempotencyKey FROM transactions ORDER BY createdAt DESC LIMIT :maxKeepCount)")
     suspend fun pruneExcessTransactions(maxKeepCount: Int = 100): Int
+
+    /**
+     * Busca um lote de transações existentes pelas chaves de idempotência.
+     */
+    @Query("SELECT * FROM transactions WHERE idempotencyKey IN (:keys)")
+    suspend fun getTransactionsByKeys(keys: List<UUID>): List<TransactionEntity>
+}
+
+/**
+ * Insere ou atualiza um lote de DTOs salvaguardando a data de criação (`createdAt`).
+ * Se a transação já existir localmente ou o backend trouxer `created_at`, preserva a data original.
+ */
+suspend fun TransactionDao.upsertSmart(dtos: List<TransferResponseDto>) {
+    if (dtos.isEmpty()) return
+    val keys = dtos.mapNotNull {
+        try { UUID.fromString(it.idempotencyKey) } catch (_: Exception) { null }
+    }
+    val existingMap = getTransactionsByKeys(keys).associateBy { it.idempotencyKey }
+
+    val entities = dtos.map { dto ->
+        val key = try { UUID.fromString(dto.idempotencyKey) } catch (_: Exception) { null }
+        val existing = key?.let { existingMap[it] }
+        dto.toEntity(existingCreatedAt = existing?.createdAt)
+    }
+    upsertAll(entities)
 }

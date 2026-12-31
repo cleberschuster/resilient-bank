@@ -6,9 +6,9 @@ import androidx.paging.PagingState
 import androidx.paging.RemoteMediator
 import androidx.room.withTransaction
 import com.bank.resilient.data.local.AppDatabase
+import com.bank.resilient.data.local.dao.upsertSmart
 import com.bank.resilient.data.local.entity.TransactionEntity
 import com.bank.resilient.data.remote.BankApiService
-import com.bank.resilient.data.remote.dto.toEntity
 import com.bank.resilient.domain.model.TransactionStatus
 import java.io.IOException
 import java.util.UUID
@@ -58,11 +58,9 @@ class TransactionRemoteMediator(
                 // Se a lista vier vazia, significa que o servidor não tem mais registros (fim da paginação)
                 val endOfPaginationReached = dtos.isEmpty()
 
-                // 3. Executa a gravação no banco local dentro de uma transação atômica do Room
+                // 3. Executa a gravação no banco local preservando as datas de criação originais
                 db.withTransaction {
-                    val entities = dtos.map { it.toEntity() }
-                    // Gravação em lote com substituição automática em caso de duplicidade (@Insert(OnConflictStrategy.REPLACE))
-                    db.transactionDao().upsertAll(entities)
+                    db.transactionDao().upsertSmart(dtos)
                 }
 
                 // Retorna sucesso informando se a paginação chegou ao fim ou não

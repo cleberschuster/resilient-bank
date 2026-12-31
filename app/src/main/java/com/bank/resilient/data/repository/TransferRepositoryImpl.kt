@@ -8,12 +8,12 @@ import androidx.paging.map
 import androidx.room.withTransaction
 import com.bank.resilient.data.local.AppDatabase
 import com.bank.resilient.data.local.dao.TransactionDao
+import com.bank.resilient.data.local.dao.upsertSmart
 import com.bank.resilient.data.local.entity.TransactionEntity
 import com.bank.resilient.data.local.security.TokenManager
 import com.bank.resilient.data.remote.BankApiService
 import com.bank.resilient.data.remote.dto.LoginRequestDto
 import com.bank.resilient.data.remote.dto.TransferRequestDto
-import com.bank.resilient.data.remote.dto.toEntity
 import com.bank.resilient.data.remote.mediator.TransactionRemoteMediator
 import com.bank.resilient.data.worker.ReconciliationScheduler
 import com.bank.resilient.di.ApplicationScope
@@ -55,9 +55,9 @@ class TransferRepositoryImpl @Inject constructor(
     override fun observePagedTransactions(): Flow<PagingData<Transaction>> {
         return Pager(
             config = PagingConfig(
-                pageSize = 20,
+                pageSize = 4,
                 enablePlaceholders = false,
-                prefetchDistance = 5
+                prefetchDistance = 2
             ),
             remoteMediator = TransactionRemoteMediator(db, api),
             pagingSourceFactory = { dao.observePaged() }
@@ -262,12 +262,11 @@ class TransferRepositoryImpl @Inject constructor(
      */
     override suspend fun syncInitialHistory(): Result<Unit> {
         return try {
-            val response = api.getTransferHistory(page = 1, size = 50)
+            val response = api.getTransferHistory(page = 1, size = 4)
             if (response.isSuccessful && response.body() != null) {
                 val dtos = response.body()!!
-                val entities = dtos.map { it.toEntity() }
                 db.withTransaction {
-                    dao.upsertAll(entities)
+                    dao.upsertSmart(dtos)
                 }
                 Result.success(Unit)
             } else {
