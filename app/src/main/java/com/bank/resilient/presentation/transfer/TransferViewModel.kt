@@ -65,6 +65,8 @@ class TransferViewModel @Inject constructor(
             // Tenta reconciliar qualquer pendência acumulada em 1º plano imediatamente!
             // Isso ignora o timer de Backoff Exponencial do WorkManager quando o usuário abre o app.
             repo.reconcilePendingTransactions()
+            // Sincroniza o histórico inicial do backend para popular a SSOT local (Room)
+            repo.syncInitialHistory()
             repo.fetchAccountBalance().onSuccess { (acc, bal) ->
                 accountText = acc
                 balanceText = "R$ $bal"

@@ -8,9 +8,9 @@ import androidx.room.withTransaction
 import com.bank.resilient.data.local.AppDatabase
 import com.bank.resilient.data.local.entity.TransactionEntity
 import com.bank.resilient.data.remote.BankApiService
+import com.bank.resilient.data.remote.dto.toEntity
 import com.bank.resilient.domain.model.TransactionStatus
 import java.io.IOException
-import java.math.BigDecimal
 import java.util.UUID
 
 /**
@@ -60,21 +60,7 @@ class TransactionRemoteMediator(
 
                 // 3. Executa a gravação no banco local dentro de uma transação atômica do Room
                 db.withTransaction {
-                    val entities = dtos.map { dto ->
-                        TransactionEntity(
-                            idempotencyKey = try {
-                                UUID.fromString(dto.idempotencyKey)
-                            } catch (_: Exception) {
-                                UUID.randomUUID()
-                            },
-                            destinationAccount = dto.destinationAccount ?: "",
-                            amount = dto.amount?.toBigDecimalOrNull() ?: BigDecimal.ZERO,
-                            status = mapStatus(dto.status),
-                            createdAt = dto.createdAt ?: System.currentTimeMillis(),
-                            updatedAt = dto.createdAt ?: System.currentTimeMillis(),
-                            failureReason = dto.failureReason
-                        )
-                    }
+                    val entities = dtos.map { it.toEntity() }
                     // Gravação em lote com substituição automática em caso de duplicidade (@Insert(OnConflictStrategy.REPLACE))
                     db.transactionDao().upsertAll(entities)
                 }
@@ -92,15 +78,5 @@ class TransactionRemoteMediator(
         } catch (e: Exception) {
             MediatorResult.Error(e)
         }
-    }
-
-    /**
-     * Mapeia os status textuais vindos da API para o enum de domínio da aplicação.
-     */
-    private fun mapStatus(s: String): TransactionStatus = when (s.uppercase()) {
-        "COMPLETED" -> TransactionStatus.COMPLETED
-        "PROCESSING" -> TransactionStatus.PROCESSING
-        "FAILED" -> TransactionStatus.FAILED
-        else -> TransactionStatus.PENDING_CONFIRMATION
     }
 }

@@ -27,4 +27,7 @@ interface TransferRepository {
 
     // Varre transações pendentes e consulta o servidor para reconciliar o desfecho real
     suspend fun reconcilePendingTransactions(): Result<Unit>
+
+    // Sincroniza o histórico de transações inicial do servidor para popular o Room local (SSOT)
+    suspend fun syncInitialHistory(): Result<Unit>
 }

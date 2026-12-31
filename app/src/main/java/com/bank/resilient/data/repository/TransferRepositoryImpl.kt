@@ -5,6 +5,7 @@ import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.map
+import androidx.room.withTransaction
 import com.bank.resilient.data.local.AppDatabase
 import com.bank.resilient.data.local.dao.TransactionDao
 import com.bank.resilient.data.local.entity.TransactionEntity
@@ -12,6 +13,7 @@ import com.bank.resilient.data.local.security.TokenManager
 import com.bank.resilient.data.remote.BankApiService
 import com.bank.resilient.data.remote.dto.LoginRequestDto
 import com.bank.resilient.data.remote.dto.TransferRequestDto
+import com.bank.resilient.data.remote.dto.toEntity
 import com.bank.resilient.data.remote.mediator.TransactionRemoteMediator
 import com.bank.resilient.data.worker.ReconciliationScheduler
 import com.bank.resilient.di.ApplicationScope
@@ -70,6 +72,7 @@ class TransferRepositoryImpl @Inject constructor(
             if (res.isSuccessful && res.body() != null) {
                 val body = res.body()!!
                 tokenManager.saveSession(body.accessToken, body.refreshToken, body.accountNumber)
+                syncInitialHistory()
                 Result.success(Unit)
             } else {
                 Result.failure(Exception("CPF ou senha inválidos"))
@@ -250,6 +253,29 @@ class TransferRepositoryImpl @Inject constructor(
             }
         }
         return Result.success(Unit)
+    }
+
+    /**
+     * Sincronização Inicial (Initial Sync): Busca o histórico de transações mais recente do backend
+     * e o persiste no Room local (SSOT). Isso garante que, caso o app seja instalado em um novo dispositivo
+     * ou seja reaberto do zero, o banco de dados local seja adequadamente hidratado.
+     */
+    override suspend fun syncInitialHistory(): Result<Unit> {
+        return try {
+            val response = api.getTransferHistory(page = 1, size = 50)
+            if (response.isSuccessful && response.body() != null) {
+                val dtos = response.body()!!
+                val entities = dtos.map { it.toEntity() }
+                db.withTransaction {
+                    dao.upsertAll(entities)
+                }
+                Result.success(Unit)
+            } else {
+                Result.failure(Exception("Falha ao sincronizar histórico: HTTP ${response.code()}"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
     }
 
     private fun mapStatus(s: String): TransactionStatus = when (s.uppercase()) {
